@@ -1,0 +1,50 @@
+#!/usr/bin/php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Print the "options" array of a MultiFlexi multiset field for the modules
+ * available in a report period, with localized labels and descriptions.
+ *
+ * Usage: digest-modules-options [daily|weekly|monthly|yearly|alltime] [languages=en,cs]
+ *
+ * Translations are read from DIGEST_LOCALEDIR (default /usr/share/locale);
+ * from a git checkout run it with DIGEST_LOCALEDIR pointing to a directory
+ * containing <lang>/LC_MESSAGES/digest-modules.mo.
+ */
+
+use VitexSoftware\DigestModules\Core\ModuleCatalog;
+
+foreach ([__DIR__.'/../src/autoload.php', '/usr/share/php/VitexSoftware/DigestModules/autoload.php'] as $autoloader) {
+    if (is_file($autoloader)) {
+        require_once $autoloader;
+
+        break;
+    }
+}
+
+$period = $argv[1] ?? '';
+$languages = explode(',', $argv[2] ?? 'en,cs');
+$localeFor = ['en' => 'en_US.UTF-8', 'cs' => 'cs_CZ.UTF-8'];
+$modules = $period === '' ? ModuleCatalog::all() : ModuleCatalog::forPeriod($period);
+$options = [];
+
+foreach ($modules as $id => $class) {
+    $options[$id] = ['value' => $id, 'label' => [], 'description' => []];
+}
+
+foreach ($languages as $lang) {
+    $locale = $localeFor[$lang] ?? $lang;
+    putenv('LANGUAGE='.$locale);
+    putenv('LC_ALL='.$locale);
+    setlocale(\LC_ALL, $locale);
+
+    foreach ($modules as $id => $class) {
+        $module = new $class();
+        $options[$id]['label'][$lang] = $module->getHeading();
+        $options[$id]['description'][$lang] = $module->getDescription();
+    }
+}
+
+echo json_encode(array_values($options), \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES), \PHP_EOL;
